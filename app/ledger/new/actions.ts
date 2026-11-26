@@ -55,53 +55,49 @@ export async function deleteEntity(formData: FormData) {
   const entityId = String(formData.get("entityId") ?? "").trim();
   if (!entityId) throw new Error("Entity ID is required");
 
-  // Verify entity exists
+  // Verify entity exists and is a valid UUID (guards the raw SQL below)
   const [entity] = await db
-    .select({ id: bkLedgerEntities.id, name: bkLedgerEntities.name })
+    .select({ id: bkLedgerEntities.id })
     .from(bkLedgerEntities)
     .where(eq(bkLedgerEntities.id, entityId))
     .limit(1);
   if (!entity) throw new Error("Entity not found");
 
-  // Delete all entity-scoped data in dependency order.
-  // Parameterized to avoid injection; .catch() handles tables that may not exist.
-  await db.transaction(async (tx) => {
-    const del = (table: string) =>
-      tx.execute(sql`DELETE FROM ${sql.identifier(table)} WHERE entity_id = ${entityId}`);
+  // Delete child rows that reference the entity, in dependency order.
+  // Each statement is tried individually — catch skips tables that don't
+  // exist in this deployment. The entity ID is a verified UUID from the
+  // DB query above.
+  const eid = entity.id;
 
-    // Leaf tables first (no inbound FKs from other bk_ tables)
-    await del("bk_review_holds").catch(() => {});
-    await del("bk_categorization_events").catch(() => {});
-    await del("bk_rule_audit").catch(() => {});
-    await del("bk_rules").catch(() => {});
-    await del("bk_journal_edits").catch(() => {});
-    await del("bk_utility_readings").catch(() => {});
-    await del("bk_utility_groups").catch(() => {});
-    await del("bk_documents").catch(() => {});
-    await del("bk_valuation_components").catch(() => {});
-    await del("bk_loans").catch(() => {});
-    await del("bk_audit_log").catch(() => {});
-    await del("bk_entity_access").catch(() => {});
+  const tryDel = async (statement: ReturnType<typeof sql>) => {
+    try { await db.execute(statement); } catch { /* table may not exist */ }
+  };
 
-    // Plaid data
-    await del("bk_plaid_transactions").catch(() => {});
-    await del("bk_plaid_accounts").catch(() => {});
-    await del("bk_plaid_items").catch(() => {});
+  await tryDel(sql`DELETE FROM bk_review_holds WHERE entity_id = ${eid}`);
+  await tryDel(sql`DELETE FROM bk_categorization_events WHERE entity_id = ${eid}`);
+  await tryDel(sql`DELETE FROM bk_rule_audit WHERE entity_id = ${eid}`);
+  await tryDel(sql`DELETE FROM bk_rules WHERE entity_id = ${eid}`);
+  await tryDel(sql`DELETE FROM bk_journal_edits WHERE entity_id = ${eid}`);
+  await tryDel(sql`DELETE FROM bk_utility_readings WHERE entity_id = ${eid}`);
+  await tryDel(sql`DELETE FROM bk_utility_groups WHERE entity_id = ${eid}`);
+  await tryDel(sql`DELETE FROM bk_documents WHERE entity_id = ${eid}`);
+  await tryDel(sql`DELETE FROM bk_valuation_components WHERE entity_id = ${eid}`);
+  await tryDel(sql`DELETE FROM bk_loans WHERE entity_id = ${eid}`);
+  await tryDel(sql`DELETE FROM bk_audit_log WHERE entity_id = ${eid}`);
+  await tryDel(sql`DELETE FROM bk_entity_access WHERE entity_id = ${eid}`);
+  await tryDel(sql`DELETE FROM bk_plaid_transactions WHERE entity_id = ${eid}`);
+  await tryDel(sql`DELETE FROM bk_plaid_accounts WHERE entity_id = ${eid}`);
+  await tryDel(sql`DELETE FROM bk_plaid_items WHERE entity_id = ${eid}`);
+  await tryDel(sql`DELETE FROM bk_reconciliation_lines WHERE entity_id = ${eid}`);
+  await tryDel(sql`DELETE FROM bk_reconciliations WHERE entity_id = ${eid}`);
 
-    // Reconciliation — journal lines reference entries, not entity directly
-    await tx.execute(
-      sql`DELETE FROM bk_journal_lines WHERE entry_id IN (SELECT id FROM bk_journal_entries WHERE entity_id = ${entityId})`
-    ).catch(() => {});
-    await del("bk_reconciliation_lines").catch(() => {});
-    await del("bk_reconciliations").catch(() => {});
-    await del("bk_journal_entries").catch(() => {});
-    await del("bk_accounts").catch(() => {});
+  // Journal lines reference entries (not entity directly)
+  await tryDel(sql`DELETE FROM bk_journal_lines WHERE entry_id IN (SELECT id FROM bk_journal_entries WHERE entity_id = ${eid})`);
+  await tryDel(sql`DELETE FROM bk_journal_entries WHERE entity_id = ${eid}`);
+  await tryDel(sql`DELETE FROM bk_accounts WHERE entity_id = ${eid}`);
 
-    // Finally the entity itself
-    await tx.execute(
-      sql`DELETE FROM bk_ledger_entities WHERE id = ${entityId}`
-    );
-  });
+  // Finally the entity itself
+  await db.execute(sql`DELETE FROM bk_ledger_entities WHERE id = ${eid}`);
 
   revalidatePath("/ledger");
   redirect("/ledger");

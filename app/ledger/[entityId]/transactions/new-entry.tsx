@@ -25,7 +25,7 @@ export function NewEntryButton({ entityId }: { entityId: string }) {
   return (
     <>
       <Button size="sm" onClick={() => setOpen(true)}>
-        New entry
+        New Journal Entry
       </Button>
       {open && <NewEntryPanel entityId={entityId} onClose={() => setOpen(false)} />}
     </>

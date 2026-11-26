@@ -29,7 +29,7 @@ export function NewExpenseButton({ entityId }: { entityId: string }) {
         className="bg-oxblood text-white hover:bg-oxblood/85"
         onClick={() => setOpen(true)}
       >
-        New expense
+        Add Expense
       </Button>
       {open && <NewExpensePanel entityId={entityId} onClose={() => setOpen(false)} />}
     </>

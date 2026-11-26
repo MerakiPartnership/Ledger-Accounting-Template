@@ -2,6 +2,7 @@ import { searchTransactions, ledgerStats } from "@/lib/ledger/reports";
 import { TransactionsTable } from "./transactions-table";
 import { NewEntryButton } from "./new-entry";
 import { NewExpenseButton } from "./new-expense";
+import { NewIncomeButton } from "./new-income";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,7 @@ export default async function TransactionsPage({
           and sort any column — click an account to open its ledger.
         </p>
         <div className="flex shrink-0 gap-2">
+          <NewIncomeButton entityId={entityId} />
           <NewExpenseButton entityId={entityId} />
           <NewEntryButton entityId={entityId} />
         </div>

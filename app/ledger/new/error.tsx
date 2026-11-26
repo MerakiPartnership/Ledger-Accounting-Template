@@ -22,6 +22,7 @@ export default function NewEntityError({
       >
         Try again
       </button>
+      {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- error boundary: full reload intentional */}
       <a
         href="/ledger/new"
         className="ml-4 mt-6 inline-block rounded-md border px-4 py-2 text-sm hover:bg-muted"
